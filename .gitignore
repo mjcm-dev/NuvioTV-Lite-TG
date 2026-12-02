@@ -71,6 +71,10 @@ docs/*
 !docs/gh-pages-link/README.md
 !docs/supabase_qr_rpc_bootstrap.sql
 !docs/supabase_sync_bootstrap.sql
+# TG-START: handoff docs must be tracked despite the docs/* ignore (re-apply on upstream merge)
+!docs/telegram-handoff/
+!docs/telegram-handoff/*.md
+# TG-END
 graphify-out/
 status-page/
 EMULATOR_SETUP.local.md
