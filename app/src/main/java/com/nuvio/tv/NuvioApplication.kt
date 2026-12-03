@@ -6,7 +6,12 @@ import android.os.Build
 import android.os.StrictMode
 import coil3.ImageLoader
 import coil3.SingletonImageLoader
+import coil3.network.CacheStrategy
+import coil3.network.NetworkFetcher
+import coil3.network.okhttp.asNetworkClient
+import com.nuvio.tv.core.image.CollectionCoverNetworkClient
 import com.nuvio.tv.core.image.CustomPosterFallbackInterceptor
+import com.nuvio.tv.core.image.HardwareBitmapSettingInterceptor
 import coil3.disk.DiskCache
 import coil3.memory.MemoryCache
 import coil3.gif.GifDecoder
@@ -27,11 +32,16 @@ import com.nuvio.tv.core.runtime.PluginRuntimeHooks
 import com.nuvio.tv.core.sync.androidtv.AndroidTvChannelSyncService
 import com.nuvio.tv.core.network.IPv4FirstDns
 import com.nuvio.tv.core.network.NoDelaySocketFactory
-import com.nuvio.tv.core.network.imageNetworkFetcherFactory
+import com.nuvio.tv.core.network.imageConnectivityChecker
 import com.nuvio.tv.data.local.ImagePerformancePreferences
 import com.nuvio.tv.data.local.SentrySettingsDataStore
 import com.nuvio.tv.data.mediaserver.ServerUserStateProjection
+import com.nuvio.tv.data.mediaserver.plex.PlexArtworkInterceptor
+import com.nuvio.tv.data.mediaserver.plex.PlexArtworkSigner
+import com.nuvio.tv.data.mediaserver.silo.SiloArtworkInterceptor
+import com.nuvio.tv.data.mediaserver.silo.SiloArtworkRefresher
 import com.nuvio.tv.data.simkl.SimklAnimeIdPreferenceHolder
+import com.nuvio.tv.ui.screens.settings.MemoryBudget
 import dagger.hilt.android.HiltAndroidApp
 import okhttp3.Cookie
 import okhttp3.CookieJar
@@ -52,6 +62,8 @@ class NuvioApplication : Application(), SingletonImageLoader.Factory {
     // TG-END
     @Inject lateinit var simklAnimeIdPreferenceHolder: SimklAnimeIdPreferenceHolder
     @Inject lateinit var serverUserStateProjection: dagger.Lazy<ServerUserStateProjection>
+    @Inject lateinit var plexArtworkSigner: dagger.Lazy<PlexArtworkSigner>
+    @Inject lateinit var siloArtworkRefresher: dagger.Lazy<SiloArtworkRefresher>
 
     companion object {
         /**
@@ -83,12 +95,15 @@ class NuvioApplication : Application(), SingletonImageLoader.Factory {
         }
     }
 
+    @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
     override fun onCreate() {
-        // Before super.onCreate(), which triggers Hilt field injection: MemoryBudget caches
-        // its tier on first touch, so the real device tier has to be resolved before any
-        // injected singleton can read it. The base context is already attached here.
+        // Before super.onCreate(), which triggers Hilt field injection: both snapshot on first
+        // touch, so the device tier has to be resolved before any injected singleton can read it,
+        // and MemoryBudget keys on that tier. The base context is already attached here.
         DeviceMemoryTier.init(this)
+        MemoryBudget.init()
         super.onCreate()
+        registerActivityLifecycleCallbacks(com.nuvio.tv.core.usenet.UsenetAppLifecycle())
         // Lite edition skips crash reporting (Sentry SDK footprint + a blocking
         // DataStore read on the main thread) and the Android TV launcher-channel sync
         // (the JobService/boot receiver are stripped from the lite manifest).
@@ -120,6 +135,7 @@ class NuvioApplication : Application(), SingletonImageLoader.Factory {
         MemoryDiagnostics.snapshot(this, "trim-$level")
     }
 
+    @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
     override fun newImageLoader(context: android.content.Context): ImageLoader {
         val isLowRam = DeviceMemoryTier.isLowRam
         val dropsOptionalWork = DeviceMemoryTier.dropsOptionalWork
@@ -135,6 +151,9 @@ class NuvioApplication : Application(), SingletonImageLoader.Factory {
                 .connectTimeout(4, TimeUnit.SECONDS)
                 .readTimeout(5, TimeUnit.SECONDS)
                 .callTimeout(8, TimeUnit.SECONDS)
+                .addInterceptor(PlexArtworkInterceptor { if (::plexArtworkSigner.isInitialized) plexArtworkSigner.get() else null })
+                .addNetworkInterceptor(PlexArtworkInterceptor.Token { if (::plexArtworkSigner.isInitialized) plexArtworkSigner.get() else null })
+                .addInterceptor(SiloArtworkInterceptor({ if (::siloArtworkRefresher.isInitialized) siloArtworkRefresher.get() else null }))
                 .addInterceptor { chain ->
                     try {
                         chain.proceed(chain.request())
@@ -153,6 +172,7 @@ class NuvioApplication : Application(), SingletonImageLoader.Factory {
 
         return ImageLoader.Builder(this)
             .components {
+                add(HardwareBitmapSettingInterceptor { imagePerformancePreferences.hardwareBitmapsEnabled })
                 add(CustomPosterFallbackInterceptor())
                 // An animated GIF/WebP/HEIF from an arbitrary poster URL retains every frame,
                 // dwarfing the poster cache — work this edition drops at any RAM size.
@@ -167,19 +187,20 @@ class NuvioApplication : Application(), SingletonImageLoader.Factory {
                 add(
                     // No background revalidation churn and no process-lifetime URL maps.
                     // Posters refresh on normal cache expiry via Coil's default strategy.
-                    if (dropsOptionalWork) {
-                        imageNetworkFetcherFactory(callFactory = { imageOkHttpClient })
-                    } else {
-                        imageNetworkFetcherFactory(
-                            callFactory = { imageOkHttpClient },
-                            cacheStrategy = {
+                    NetworkFetcher.Factory(
+                        networkClient = { CollectionCoverNetworkClient(imageOkHttpClient.asNetworkClient()) },
+                        cacheStrategy = {
+                            if (dropsOptionalWork) {
+                                CacheStrategy.DEFAULT
+                            } else {
                                 StaleWhileRevalidateCacheStrategy(
                                     revalidationClient = { imageOkHttpClient },
                                     imageLoaderProvider = imageLoaderRef,
                                 )
-                            },
-                        )
-                    }
+                            }
+                        },
+                        connectivityChecker = ::imageConnectivityChecker,
+                    )
                 )
             }
             .memoryCache {
@@ -190,9 +211,17 @@ class NuvioApplication : Application(), SingletonImageLoader.Factory {
                     totalRamMb <= 3072 -> 0.20
                     else -> 0.25
                 }
-                MemoryCache.Builder()
-                    .maxSizePercent(context, cachePercent)
-                    .build()
+                // maxSizePercent takes the share of largeMemoryClass under largeHeap (512 MB on
+                // 1 GB TVs, ~77 MB of bitmaps), so when MemoryBudget sizes from a smaller heap on
+                // such a TV the cache takes its share from that heap too.
+                val budgetHeapBytes = MemoryBudget.heapMb * 1024L * 1024L
+                val builder = MemoryCache.Builder()
+                if (budgetHeapBytes < Runtime.getRuntime().maxMemory()) {
+                    builder.maxSizeBytes((budgetHeapBytes * cachePercent).toLong())
+                } else {
+                    builder.maxSizePercent(context, cachePercent)
+                }
+                builder.build()
             }
             .diskCache {
                 DiskCache.Builder()

@@ -10,6 +10,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nuvio.tv.core.build.AppFeaturePolicy
 import com.nuvio.tv.core.streams.PlaybackAvailability
+import com.nuvio.tv.core.usenet.UsenetSourceSettings
 import com.nuvio.tv.data.local.PluginDataStore
 import com.nuvio.tv.data.mediaserver.ServerRepository
 import com.nuvio.tv.data.mediaserver.ServerStreams
@@ -18,13 +19,16 @@ import com.nuvio.tv.domain.repository.MetaRepository
 // TG-START: linked Telegram account serves movies/series (re-apply on upstream merge)
 import com.nuvio.tv.core.telegram.TelegramAuthState
 import com.nuvio.tv.core.telegram.TelegramClientManager
-import kotlinx.coroutines.flow.map
 // TG-END
 import com.nuvio.tv.ui.screens.home.ContinueWatchingItem
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import javax.inject.Inject
 
@@ -35,6 +39,7 @@ internal class PlaybackAvailabilityViewModel @Inject constructor(
     addonRepository: AddonRepository,
     pluginDataStore: PluginDataStore,
     metaRepository: MetaRepository,
+    usenetSettings: UsenetSourceSettings,
     serverRepository: ServerRepository,
     serverStreams: ServerStreams,
     // TG-START: linked Telegram account serves movies/series (re-apply on upstream merge)
@@ -53,19 +58,24 @@ internal class PlaybackAvailabilityViewModel @Inject constructor(
     private val telegramCanServe = telegramClientManager?.authState?.map { it is TelegramAuthState.Ready }
         ?: flowOf(false)
     // TG-END
+    // Reading the settings decrypts them: keep it off the main thread, and only pass on changes.
+    private val usenetReady = usenetSettings.snapshots.map { (_, result) -> result.getOrNull()?.ready == true }
+        .distinctUntilChanged().flowOn(Dispatchers.IO)
 
     val availability = combine(
         addonRepository.getInstalledAddons(),
         enabledScrapers,
         serverRepository.uiState,
+        usenetReady,
         // TG-START: linked Telegram account serves movies/series (re-apply on upstream merge)
         telegramCanServe
         // TG-END
-    ) { addons, scrapers, _, telegram ->
+    ) { addons, scrapers, _, usenet, telegram ->
         PlaybackAvailability(
             addons,
             scrapers,
             isLoaded = true,
+            usenetReady = usenet,
             cachedMeta = metaRepository::getCachedMeta,
             serverStreams = serverStreams::canServe,
             // TG-START: linked Telegram account serves movies/series (re-apply on upstream merge)

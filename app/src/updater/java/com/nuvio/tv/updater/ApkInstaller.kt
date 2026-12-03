@@ -36,6 +36,10 @@ object ApkInstaller {
         }
     // TG-END
 
+    /** Install sessions accept dex metadata from Android 9. */
+    val supportsDexMetadata: Boolean
+        get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
+
     fun canRequestPackageInstalls(context: Context): Boolean {
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             context.packageManager.canRequestPackageInstalls()
@@ -102,6 +106,7 @@ object ApkInstaller {
             packageInstaller.openSession(sessionId).use { session ->
                 session.writeFile("base.apk", apkFile)
                 dexMetadata?.let { session.writeFile("base.dm", it) }
+                if (!background) UpdateRelaunchReceiver.requestReopen(context)
                 session.commit(
                     UpdateInstallResultReceiver.statusReceiver(
                         context = context,
@@ -120,8 +125,12 @@ object ApkInstaller {
         }
     }
 
-    /** Hands the APK to the system installer screen, used when the session install cannot be completed. */
+    /**
+     * Hands the APK to the system installer screen, which stays up while the app is closed for the install and
+     * offers to open it again.
+     */
     fun launchSystemInstaller(context: Context, apkFile: File) {
+        UpdateRelaunchReceiver.cancelReopen(context)
         val authority = "${BuildConfig.APPLICATION_ID}.fileprovider"
         val uri = FileProvider.getUriForFile(context, authority, apkFile)
 
@@ -149,7 +158,8 @@ object ApkInstaller {
         }.getOrNull()
 
         val signatures = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            read(PackageManager.GET_SIGNING_CERTIFICATES)?.signingInfo?.let {
+            // Android 9/10 only collect an archive's certificates when GET_SIGNATURES is set.
+            read(PackageManager.GET_SIGNING_CERTIFICATES or PackageManager.GET_SIGNATURES)?.signingInfo?.let {
                 // History covers a later key rotation; multi-signer APKs expose signers instead.
                 if (it.hasMultipleSigners()) it.apkContentsSigners else it.signingCertificateHistory
             }

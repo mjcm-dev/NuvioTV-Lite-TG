@@ -1,5 +1,12 @@
 # Changelog — NuvioTV Lite Edition
 
+## v2.4.7-lite-tg.1 — 2026-12-03
+
+- TG port of upstream `v2.4.7-lite` (upstream `1.2.0-beta.4` sync, spans 2.4.5 → 2.4.7): built-in Usenet playback from your own NNTP providers and Newznab indexers (ranking, automatic fallback, connection tuner, HUD stats), audio-based subtitle sync, Simkl rewatch runs, Blu-ray disc playback with a disc titles picker, ASS/SSA styling on libass and mpv, drag reorder for collections/folders/catalogs/ratings, Plex/Silo media servers, per-indexer fetch limits, hardware image decoding, cheaper details screens and a long list of player, tracking, updater and translation fixes.
+- Merge fixes: the TG pre-install signature gate stays ahead of upstream's session install, and upstream's system-installer preference is folded into the gate's launch branch so a mismatched APK still stops before either installer; the streams screen keeps the TG resume ordering and applies upstream's provider grouping on top (auto-play still reads the resume-ordered list); the search job counter now accounts for the Usenet job upstream added; `PlaybackAvailability` serves a title when either Usenet or the linked Telegram account can; profile sync carries the ambient-mode feature alongside the TG search toggles; the TG loopback branch still runs before the generic loopback branch in `PlayerMediaSourceFactory`.
+- P2P/Usenet packaging: upstream Lite now ships the Nuvio Engine and the Usenet sidecar by default. `FEATURE_TORRENT_ENABLED` keeps upstream's value (enabled) exactly as in 2.4.0-lite-tg.1; forcing it off is still the open product decision documented in the fork's handoff notes.
+- Installs as `com.nuvio.tv.lite`, `versionCode` 10034.
+
 ## v2.4.0-lite-tg.1 — 2026-11-03
 
 - TG port of upstream `v2.4.0-lite` (upstream `1.1.0-beta.9` sync): libass can draw ASS/SSA subtitles straight onto video frames (new render-mode setting, overlay stays the default, `nuvio-libass` v0.0.11 + `media3-effect`), skip-intro intervals derived from chapter titles with a stable skip button, Simkl/MDBList playback tracking rework (no CPU/memory spikes during scrobbles), plugin sync after add-ons/watch progress and pinned to the profile that started it, modern home hero enrichment without full recomposition, posters on DNS-VPN networks, HDR control dimming, Bluetooth media keys on mpv, decoder release in background, audio delay scoped to the audio language, better badge codec detection, plus fixes for live-stream resume, episode autoplay, USB-audio tunneling, mpv HTTP retries, MKV tracks, debrid language detection, SDH stripping, Jellyfin lookups and focus restoration; accessibility labels and RTL/translation updates. Nuvio Engine bumped to 0.1.6 (P2P still OFF here).
@@ -113,6 +120,86 @@ than the last one shipped. Stable releases are published as full releases; betas
 channel.
 
 Lite numbering restarted at 2.0.0 after 1.4.10; it is independent of upstream's version.
+
+## v2.4.7-lite — 2026-11-26
+
+**Built-in Usenet and Audio Sync:** Lite now streams from your own NNTP providers and Newznab indexers, and can sync subtitles to the spoken audio.
+
+### Fixed in Lite
+- Continue Watching artwork that failed to load retries after a minute instead of staying blank.
+
+### Synced with upstream NuvioTV (1.2.0-beta.4)
+- [upstream] Built-in Usenet plays releases on-device from your own providers and indexers, with ranking, automatic fallback, a connection tuner and HUD stats. @haaihond @kernexshadow @ram130
+- [upstream] Audio Sync can retime a subtitle to the spoken audio when AutoSync keeps its original timing, off by default. @DavidVamaiotu @skoruppa
+- [upstream] Simkl rewatches are tracked as separate runs, with a prompt that asks before starting one. @Judzim
+- [upstream] Blu-ray disc playback gains LPCM, DTS-HD, TrueHD and PGS track support plus a disc titles picker. @kernexshadow
+- [upstream] ASS/SSA subtitles keep their own style and sizing on libass and MPV, with a format badge in the subtitle list. @skoruppa @Laskco
+- [upstream] Collections, folders, catalogs and MDBList ratings reorder with a shared drag list, and the collection editor guards unsaved changes. @halibiram
+- [upstream] A hardware image decoding setting stops the GPU texture cache growing on Android 11 4K TVs. @skoruppa
+- [upstream] Collection cover fetches are bounded and posters decode at card size to cut Home memory. @Hatem-Slman @skoruppa
+- [upstream] Details screens draw their skeleton, background and hero gradient more cheaply and scroll without stalls. @skoruppa
+- [upstream] Series show a watched toggle in the hero, and cast filmography filters by movies or series. @skoruppa @marezezelj
+- [upstream] Plugin stream types are honored, Dolby Vision L5 offset zeroing is an opt-in setting, and VC-1 decoder failures fall back to the next source. @KhooLy @halibiram @DavidVamaiotu
+- [upstream] Fixes for source switching position, the audio-track key over disc titles, process-death episode restore, debrid ampersand filenames, show-chapters sync and same-day upcoming order. @skoruppa @ofers @DAnaeto @kud
+- [upstream] Translation updates for French, Croatian, Hebrew, Hungarian, Latin American Spanish, Turkish, Polish and Arabic.
+
+### Kept lean for Lite
+- Loading skeletons stay static on Lite, now also for upstream's new non-recomposing shimmer.
+- Low-RAM devices still skip poster revalidation, now through upstream's bounded cover fetcher.
+- Addon stream fetches stay bounded by device tier alongside the new Usenet search job.
+
+## v2.4.6-lite — 2026-11-19
+
+**Plex, Silo and ratings:** Plex Media Server and Silo join the media servers, and titles and episodes can be rated on Simkl or MDBList.
+
+### Fixed in Lite
+- In-app updates install again on Android 9 and 10 TVs such as the Mi Box S, though this one release must be installed manually if the update shows a signature mismatch.
+
+### Synced with upstream NuvioTV (1.2.0-beta.2)
+- [upstream] Plex Media Server and Silo can be added as media servers, with shared sign-in screens and Jellyfin/Emby sign-ins kept per profile. @ysosrs123 @skoruppa
+- [upstream] Titles and episodes can be rated with stars, synced to Simkl or MDBList, with a ratings source picker in settings. @tapframe
+- [upstream] Trailers can show subtitles styled like the player's, off by default and limited to your preferred languages. @unsuns06 @skoruppa
+- [upstream] A home trailer keeps playing on the details page, pauses under cast or network pages, and a new hero trailer location keeps posters collapsed. @skoruppa
+- [upstream] Season tabs can show season posters, and external episode ratings follow the add-on's episode order. @skoruppa
+- [upstream] The player subtitle list shows the Stremio subtitle label as the title and no longer resolves every language on each menu build. @skoruppa
+- [upstream] Streams with proxy headers may use HTTP/2 and retry once over HTTP/2 after a 403. @blueocean2308
+- [upstream] Low-RAM devices keep the configured back buffer unless DV7 conversion runs. @halibiram
+- [upstream] Fixes for Continue Watching focus after playback, sidebar focus while Home loads, RTL hero and avatar layouts, talk-show cast credits and ambient-mode settings sync. @kernexshadow @skoruppa @Yosi-Brown
+- [upstream] Translation updates for Portuguese (Portugal), French, Turkish, Vietnamese and Slovak. @affcosta7 @SK-Gits @halibiram @blueocean2308 @mmsw91
+
+### Kept lean for Lite
+- Plex and Silo artwork helpers are created on first use instead of at app start.
+- Trailer letterbox detection stays off on low-RAM devices, now covering the new home-to-details trailer layer too.
+- Trailer settings collectors still only start in builds with in-app trailers.
+- A DV7 conversion on a constrained device starts with no back buffer instead of waiting for the first frame to drop it.
+
+## v2.4.5-lite — 2026-11-16
+
+**Subtitle styling:** fonts, backgrounds, shadows, colours and outline width now have a live-preview editor, and you can import fonts from your phone.
+
+### Synced with upstream NuvioTV (1.2.0-beta.1)
+- [upstream] Subtitles gain a live-preview appearance editor, phone font import, and font, background, shadow, colour, position and outline-width controls. @tapframe @skoruppa
+- [upstream] AutoSync matches ASS/SSA subtitles by their dialogue, reapplies after a player rebuild and stays quiet unless the subtitle does not fit. @skoruppa @DavidVamaiotu
+- [upstream] Player chapters have settings for both engines plus a chapter-title toggle, moved under Player Interface. @skoruppa
+- [upstream] Stremio player and library tracking add-ons are supported, with a consent prompt on the QR page. @skoruppa
+- [upstream] Continue Watching gains a setting for what selecting an item opens, keys cards by show, and refreshes when an upcoming episode airs. @skoruppa @kernexshadow
+- [upstream] Updates warn that an optimized install closes the app, offer the system installer, reopen the app afterwards and stop asking once cancelled. @kernexshadow @tapframe @halibiram
+- [upstream] The memory budget is snapshotted once at startup and sized from the standard heap on low-RAM TVs, for both playback buffers and the image cache. @oleglucic
+- [upstream] HLS streams missing SPS/PPS get an init segment, and HDR is detected from the decoder input format and the HEVC alternative-transfer SEI in MKV. @skoruppa @kernexshadow
+- [upstream] An auto-selected source whose debrid result cannot be played now falls back to the next one, on the current episode and the next. @skoruppa
+- [upstream] Skip-intro queries Anime-Skip for Kitsu and MAL without an IntroDB mapping and picks the most complete entry. @skoruppa
+- [upstream] The home hero description auto-scrolls at a reading pace instead of a fixed speed. @skoruppa
+- [upstream] Fixes for playback position on source switch, expired saved links, episode restore after process death, forced AC-3, letterbox bars and Cantonese subtitles. @skoruppa @halibiram @kernexshadow
+- [upstream] Focus and scrolling fixes across collections, profiles, add-ons, search, library, settings and the stream list. @oathzed @tapframe @skoruppa @kernexshadow
+- [upstream] RTL value ordering is corrected in sliders, subtitle offsets, network tests and stream info. @haveAnIssue
+- [upstream] mpv-android-lib moves to 0.2.1, and TorBox alternative-hash cache answers are matched. @skoruppa @WhiteGiso
+- [upstream] Translation updates for Arabic, Lithuanian, Indonesian, Japanese, Hungarian, Dutch, French, Polish, Hebrew, Turkish, Spanish, Swedish, Slovak and Bengali. @ii-g @blueocean2308 @SK-Gits @haveAnIssue @aicon @scheperr @mmsw91 @omavel @Joe00011 @TanvirSdq @svartolina @halibiram
+
+### Kept lean for Lite
+- The rebuilt memory budget keys on physical RAM, so a 2 GB box keeps Lite's clamped buffers instead of the full heap-ratio budget upstream would hand it.
+- Plugin source names render once per provider group rather than once per stream row.
+- The home hero description reuses its cached text style instead of allocating one per recomposition.
+- Lite registers the new post-install relaunch receiver, so an update started from Lite reopens the app on Android 9 and older.
 
 ## v2.4.0-lite — 2026-10-31
 
