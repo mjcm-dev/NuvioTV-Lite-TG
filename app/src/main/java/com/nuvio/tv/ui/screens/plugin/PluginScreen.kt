@@ -54,6 +54,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -84,6 +85,8 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.ui.focus.focusRestorer
 import androidx.tv.material3.Border
 import androidx.tv.material3.Button
 import androidx.tv.material3.ButtonDefaults
@@ -99,6 +102,7 @@ import com.nuvio.tv.domain.model.LocalScraperResult
 import com.nuvio.tv.domain.model.PluginRepository
 import com.nuvio.tv.domain.model.ScraperInfo
 import com.nuvio.tv.ui.components.LoadingIndicator
+import com.nuvio.tv.ui.components.NuvioDialog
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -134,9 +138,41 @@ fun PluginScreenContent(
     showHeader: Boolean = true
 ) {
     var repoUrl by remember { mutableStateOf("") }
+    val listState = rememberLazyListState()
+    val manageFromPhoneFocusRequester = remember { FocusRequester() }
+    val deleteDialogFocusRequester = remember { FocusRequester() }
+    val pluginGroupingFocusRequester = remember { FocusRequester() }
+    val repoDeleteFocusRequesters = remember { mutableMapOf<String, FocusRequester>() }
+    var repoPendingDeletion by remember { mutableStateOf<PluginRepository?>(null) }
+    var repoRefocusRequester by remember { mutableStateOf<FocusRequester?>(null) }
+    var hasEnteredQrMode by remember { mutableStateOf(false) }
+
+    LaunchedEffect(repoPendingDeletion) {
+        if (repoPendingDeletion != null) {
+            repeat(2) { withFrameNanos { } }
+            runCatching { deleteDialogFocusRequester.requestFocus() }
+        }
+    }
+
+    LaunchedEffect(repoRefocusRequester) {
+        val requester = repoRefocusRequester ?: return@LaunchedEffect
+        repeat(2) { withFrameNanos { } }
+        runCatching { requester.requestFocus() }
+        repoRefocusRequester = null
+    }
 
     DisposableEffect(Unit) {
         onDispose { viewModel.stopQrMode() }
+    }
+
+    LaunchedEffect(uiState.isQrModeActive) {
+        if (uiState.isQrModeActive) {
+            hasEnteredQrMode = true
+        } else if (hasEnteredQrMode && uiState.pendingRepoChange == null) {
+            repeat(2) { withFrameNanos { } }
+            manageFromPhoneFocusRequester.requestFocus()
+            hasEnteredQrMode = false
+        }
     }
 
     // Clear messages after delay
@@ -165,9 +201,12 @@ fun PluginScreenContent(
                 .padding(horizontal = NuvioTheme.spacing.xxxl, vertical = NuvioTheme.spacing.xl)
         ) {
             LazyColumn(
+                state = listState,
                 contentPadding = PaddingValues(bottom = NuvioTheme.spacing.xxl),
                 verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.lg),
-                modifier = Modifier.fillMaxSize()
+                modifier = Modifier
+                    .fillMaxSize()
+                    .focusRestorer(manageFromPhoneFocusRequester)
             ) {
             if (viewModel.isReadOnly) {
                 item {
@@ -205,7 +244,10 @@ fun PluginScreenContent(
 
                 // Manage from phone card
                 item {
-                    ManageFromPhoneCard(onClick = { viewModel.onEvent(PluginUiEvent.StartQrMode) })
+                    ManageFromPhoneCard(
+                        onClick = { viewModel.onEvent(PluginUiEvent.StartQrMode) },
+                        focusRequester = manageFromPhoneFocusRequester
+                    )
                 }
             }
 
@@ -221,6 +263,7 @@ fun PluginScreenContent(
                 PluginStreamGroupingCard(
                     groupStreamsByRepository = uiState.groupStreamsByRepository,
                     isReadOnly = viewModel.isReadOnly,
+                    focusRequester = pluginGroupingFocusRequester,
                     onGroupStreamsByRepositoryChange = {
                         viewModel.onEvent(PluginUiEvent.SetGroupStreamsByRepository(it))
                     }
@@ -251,10 +294,11 @@ fun PluginScreenContent(
                     repository = repo,
                     repoScrapers = repoScrapers,
                     onRefresh = { viewModel.onEvent(PluginUiEvent.RefreshRepository(repo.id)) },
-                    onRemove = { viewModel.onEvent(PluginUiEvent.RemoveRepository(repo.id)) },
+                    onRemove = { repoPendingDeletion = repo },
                     onToggleAll = { enabled ->
                         viewModel.onEvent(PluginUiEvent.ToggleAllScrapersForRepo(repo.id, enabled))
                     },
+                    removeFocusRequester = repoDeleteFocusRequesters.getOrPut(repo.id) { FocusRequester() },
                     isLoading = uiState.isLoading,
                     isReadOnly = viewModel.isReadOnly
                 )
@@ -320,6 +364,49 @@ fun PluginScreenContent(
             )
         }
     }
+
+    repoPendingDeletion?.let { repo ->
+        NuvioDialog(
+            onDismiss = {
+                repoRefocusRequester = repoDeleteFocusRequesters[repo.id]
+                repoPendingDeletion = null
+            },
+            title = stringResource(R.string.plugin_repo_delete_confirm_title),
+            subtitle = stringResource(R.string.plugin_repo_delete_confirm_message),
+            suppressFirstKeyUp = false
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md, Alignment.End)
+            ) {
+                Button(
+                    onClick = {
+                        repoRefocusRequester = repoDeleteFocusRequesters[repo.id]
+                        repoPendingDeletion = null
+                    },
+                    modifier = Modifier
+                        .focusRequester(deleteDialogFocusRequester)
+                        .semantics { role = Role.Button }
+                ) {
+                    Text(stringResource(R.string.plugin_repo_delete_no))
+                }
+                Button(
+                    onClick = {
+                        val index = uiState.repositories.indexOfFirst { it.id == repo.id }
+                        val neighborId = uiState.repositories.getOrNull(index + 1)?.id
+                            ?: uiState.repositories.getOrNull(index - 1)?.id
+                        repoRefocusRequester = neighborId?.let { repoDeleteFocusRequesters[it] }
+                            ?: pluginGroupingFocusRequester
+                        viewModel.onEvent(PluginUiEvent.RemoveRepository(repo.id))
+                        repoPendingDeletion = null
+                    },
+                    modifier = Modifier.semantics { role = Role.Button }
+                ) {
+                    Text(stringResource(R.string.plugin_repo_delete_yes))
+                }
+            }
+        }
+    }
     }
 }
 
@@ -327,6 +414,7 @@ fun PluginScreenContent(
 private fun PluginStreamGroupingCard(
     groupStreamsByRepository: Boolean,
     isReadOnly: Boolean,
+    focusRequester: FocusRequester,
     onGroupStreamsByRepositoryChange: (Boolean) -> Unit
 ) {
     Surface(
@@ -337,6 +425,7 @@ private fun PluginStreamGroupingCard(
         },
         modifier = Modifier
             .fillMaxWidth()
+            .focusRequester(focusRequester)
             .semantics {
                 role = Role.Switch
                 toggleableState = if (groupStreamsByRepository) ToggleableState.On else ToggleableState.Off
@@ -601,13 +690,17 @@ private fun AddRepositoryInline(
 }
 
 @Composable
-private fun ManageFromPhoneCard(onClick: () -> Unit) {
+private fun ManageFromPhoneCard(
+    onClick: () -> Unit,
+    focusRequester: FocusRequester
+) {
     var isFocused by remember { mutableStateOf(false) }
 
     Surface(
         onClick = onClick,
         modifier = Modifier
             .fillMaxWidth()
+            .focusRequester(focusRequester)
             .onFocusChanged { isFocused = it.isFocused }
             .semantics { role = Role.Button },
         colors = ClickableSurfaceDefaults.colors(
@@ -1085,6 +1178,7 @@ private fun RepositoryCard(
     onRefresh: () -> Unit,
     onRemove: () -> Unit,
     onToggleAll: (Boolean) -> Unit,
+    removeFocusRequester: FocusRequester,
     isLoading: Boolean,
     isReadOnly: Boolean = false
 ) {
@@ -1219,6 +1313,7 @@ private fun RepositoryCard(
                     onClick = onRemove,
                     enabled = !isLoading,
                     modifier = Modifier
+                        .focusRequester(removeFocusRequester)
                         .onFocusChanged { isRemoveFocused = it.isFocused }
                         .semantics { role = Role.Button },
                     colors = ButtonDefaults.colors(

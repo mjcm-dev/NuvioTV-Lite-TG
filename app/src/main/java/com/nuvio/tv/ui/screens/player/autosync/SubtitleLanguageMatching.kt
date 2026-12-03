@@ -84,6 +84,10 @@ internal object SubtitleLanguageMatching {
         "slv" to "sl",
         "zht" to "zh-tw",
         "zhs" to "zh-cn",
+        "zhc" to "zh-ca",
+        "zc" to "zh-ca",
+        "yue" to "zh-ca",
+        "zh-ca" to "zh-ca",
         "chi-tw" to "zh-tw",
         "chi-cn" to "zh-cn",
         "zh-tw" to "zh-tw",
@@ -159,6 +163,8 @@ internal object SubtitleLanguageMatching {
         "zh" to "chinese",
         "zh-cn" to "chinese",
         "zh-tw" to "chinese",
+        "zh-ca" to "cantonese",
+        "yue" to "cantonese",
         "hr" to "croatian",
         "cs" to "czech",
         "da" to "danish",
@@ -223,6 +229,8 @@ internal object SubtitleLanguageMatching {
         "zu" to "zulu",
     )
 
+    private val WHITESPACE_REGEX = Regex("\\s+")
+
     fun normalizeLanguageCode(lang: String): String {
         val code = lang.trim().lowercase()
         if (code.isBlank()) return ""
@@ -232,7 +240,7 @@ internal object SubtitleLanguageMatching {
             .replace('-', ' ')
             .replace('.', ' ')
             .replace('/', ' ')
-            .replace(Regex("\\s+"), " ")
+            .replace(WHITESPACE_REGEX, " ")
             .trim()
 
         fun containsAny(vararg values: String): Boolean = values.any { value ->
