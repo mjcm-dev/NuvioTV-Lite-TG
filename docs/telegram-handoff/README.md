@@ -1,10 +1,10 @@
 # Handoff Telegram — NuvioTV-Lite-TG
 
-> **Fecha de este corte:** 2026-12-02
-> **Rama base:** `dev` @ `7626c2e11`
-> **Identidad de build:** `com.nuvio.tv.lite` · `versionCode 10033` · `2.4.0-lite-tg.1`
-> **Upstream de referencia:** `hackerslash/NuvioTV-Lite` @ `v2.4.0-lite`
-> **⚠️ Estado posterior:** los documentos `01`–`05` se escribieron contra el corte 2.4.0. El código ya está en **2.4.7** (`10034`) y los dispositivos siguen en 2.4.0; el estado vigente, los motivos y lo que falta por decidir están en [`06-estado-tras-sync-2.4.7.md`](06-estado-tras-sync-2.4.7.md).
+> **Fecha de este corte:** 2026-12-03
+> **Rama base:** `dev` @ `1d9bb917e`
+> **Identidad de build:** `com.nuvio.tv.lite` · `versionCode 10034` · `2.4.7-lite-tg.1`
+> **Upstream de referencia:** `hackerslash/NuvioTV-Lite` @ `v2.4.7-lite`
+> **Estado de despliegue:** el código está en 2.4.7; los dispositivos siguen en 2.4.0 (`10033`) hasta que se valide en el HY310. Motivos, riesgos y decisiones abiertas en [`06-estado-tras-sync-2.4.7.md`](06-estado-tras-sync-2.4.7.md).
 
 Este directorio es el **contexto de continuidad** del fork `mjcm-dev/NuvioTV-Lite-TG`. Está escrito para que otra sesión, otro harness o otro modelo pueda:
 
@@ -25,7 +25,7 @@ No es una spec de producto: es documentación de **implementación real**, con n
 | 3 | [`03-algoritmo-de-busqueda.md`](03-algoritmo-de-busqueda.md) | Algoritmo de búsqueda en profundidad: semillas, variantes, queries, parseo S/E, scoring, fallback por canal, idioma/región, filtros de fichero y ranking. |
 | 4 | [`04-portar-a-otra-app.md`](04-portar-a-otra-app.md) | Cómo extraer la búsqueda y el playback a otra app (ARVIO u otra), contratos, orden de port, qué NO copiar y licencia. |
 | 5 | [`05-runbook-build-test-release.md`](05-runbook-build-test-release.md) | Comandos de build, tests, instalación en dispositivos, logs, release/OTA y troubleshooting. |
-| 6 | [`06-estado-tras-sync-2.4.7.md`](06-estado-tras-sync-2.4.7.md) | **Estado vigente:** código en 2.4.7 y dispositivos en 2.4.0, por qué no se revirtió el merge, qué está verificado, qué falta medir y qué números de `01`–`05` están desfasados. |
+| 6 | [`06-estado-tras-sync-2.4.7.md`](06-estado-tras-sync-2.4.7.md) | **Estado vigente:** código en 2.4.7 y dispositivos en 2.4.0, por qué no se revirtió el merge, qué está verificado, qué falta medir y qué decisiones siguen abiertas. |
 
 Si solo tienes 10 minutos, lee el apartado 2 de este README y el diagrama del apartado 4.
 
@@ -107,14 +107,13 @@ Stream.url = http://127.0.0.1:0/tg/<chatId>/<messageId>/<fileId>
 
 ## 4. Estado del fork en este corte
 
-> **Desfasado a propósito.** Esta tabla es la foto del corte 2.4.0 (2026-12-02) y se conserva como historial. El estado vigente está en [`06-estado-tras-sync-2.4.7.md`](06-estado-tras-sync-2.4.7.md): `dev @ baffdda9e`, `v2.4.7-lite-tg.1`, `versionCode 10034`.
-
 | Elemento | Valor |
 |---|---|
-| Rama | `dev` (protegida; todo por PR) |
-| Último merge upstream | `v2.4.0-lite` (PR #37) |
-| Última release | `v2.4.0-lite-tg.1` (`10033`, prerelease → canal BETA) |
-| Upstream pendiente | `v2.4.5-lite`, `v2.4.6-lite`, `v2.4.7-lite` ya existen en el remoto |
+| Rama | `dev` @ `1d9bb917e` (protegida; todo por PR) |
+| Último merge upstream | `v2.4.7-lite` (PR #39), que arrastra 2.4.5 y 2.4.6 de una vez |
+| Última release | `v2.4.7-lite-tg.1` (`10034`, prerelease → sólo canal BETA) |
+| Instalado en los dispositivos | `2.4.0-lite-tg.1` (`10033`); la 2.4.7 espera validación en el HY310 |
+| Upstream pendiente | ninguno: `v2.4.7-lite` (`6ba23cb9d`) es el último tag |
 | Marcadores TG | 222 `TG-START` / 222 `TG-END` (solo `app/*` + `local.example.properties`) |
 | Tests TG | 63 (parser, matcher, región, credenciales, range, seek policy, error ilegible) |
 | Test preexistente que falla | `LanguageNameAliasTest` (no es regresión TG) |

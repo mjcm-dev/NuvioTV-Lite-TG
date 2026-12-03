@@ -78,11 +78,13 @@ export NUVIO_RELEASE_STORE_PASSWORD=nuvio-dev-2026
 
 - Tarda ~12 minutos en frío.
 - Salida:
-  - `app/build/outputs/apk/lite/debug/app-lite-armeabi-v7a-debug.apk` (≈73 MB)
-  - `app-lite-arm64-v8a-debug.apk` (≈67 MB)
-  - `app-lite-universal-debug.apk` (≈147 MB)
-  - `app-lite-x86-debug.apk`, `app-lite-x86_64-debug.apk`
+  - `app/build/outputs/apk/lite/debug/app-lite-armeabi-v7a-debug.apk` (≈92 MB)
+  - `app-lite-arm64-v8a-debug.apk` (≈87 MB)
+  - `app-lite-universal-debug.apk` (≈222 MB)
+  - `app-lite-x86-debug.apk`, `app-lite-x86_64-debug.apk` (≈90 MB cada uno)
 - `-x lintVitalLiteDebug` evita que un aviso de lint bloquee el build local. La CI de release **no** lo usa.
+
+> El salto de tamaño frente a 2.4.0 (~73 MB) viene de upstream: el motor de audio-sync (`libonnxruntime.so` 15,4 MB + `libsherpa-onnx-jni.so` 3,3 MB), el sidecar de Usenet (`libnuvio_usenet.so`) y el motor de P2P. En release el APK `armeabi-v7a` es de **73,5 MB**.
 
 ### 3.2 Release Lite (el que se publica)
 
@@ -104,7 +106,7 @@ $AAPT dump badging app/build/outputs/apk/lite/debug/app-lite-armeabi-v7a-debug.a
 Debe mostrar:
 
 ```
-package: name='com.nuviodebug.com' versionCode='10033' versionName='2.4.0-lite-tg.1' ...
+package: name='com.nuviodebug.com' versionCode='10034' versionName='2.4.7-lite-tg.1' ...
 ```
 
 Para release: `com.nuvio.tv.lite`, mismo `versionCode`/`versionName`.
@@ -252,53 +254,52 @@ En release, `Log.d` puede estar filtrado. Para depurar el algoritmo usa un build
 Todo en `app/build.gradle.kts`, flavor `lite`:
 
 ```kotlin
-versionCode = 10033
-versionName = "2.4.0"
+versionCode = 10034
+versionName = "2.4.7"
 versionNameSuffix = "-lite-tg.1"
 ```
 
 ### 7.1 Nueva iteración del mismo upstream
 
-Ejemplo: `2.4.0-lite-tg.1` → `2.4.0-lite-tg.2`.
+Ejemplo: `2.4.7-lite-tg.1` → `2.4.7-lite-tg.2`.
 
 ```diff
-- versionCode = 10033
-+ versionCode = 10034
-  versionName = "2.4.0"
+- versionCode = 10034
++ versionCode = 10035
+  versionName = "2.4.7"
 - versionNameSuffix = "-lite-tg.1"
 + versionNameSuffix = "-lite-tg.2"
 ```
 
 ### 7.2 Nuevo upstream
 
-Ejemplo: merge de `v2.4.5-lite`.
+Ejemplo: merge de `v2.4.8-lite`.
 
 ```diff
 - versionCode = 10034
 + versionCode = 10035
-- versionName = "2.4.0"
-+ versionName = "2.4.5"
-- versionNameSuffix = "-lite-tg.2"
-+ versionNameSuffix = "-lite-tg.1"
+- versionName = "2.4.7"
++ versionName = "2.4.8"
+  versionNameSuffix = "-lite-tg.1"   # vuelve a .1: es otra base upstream
 ```
 
 ### 7.3 Reglas
 
 1. **Mismo commit** para `versionCode` y `versionNameSuffix`. Si no, la OTA reofrece la misma release.
 2. `versionName` = versión de upstream, sin sufijo.
-3. El tag de release se deriva del `versionName` completo: `v2.4.0-lite-tg.1`.
+3. El tag de release se deriva del `versionName` completo: `v2.4.7-lite-tg.1`.
 4. Nunca reutilices un tag ni bajes el `versionCode`.
 5. Actualiza `CHANGELOG.md` en el mismo PR. La release usa **solo la primera sección `##`**.
 
 Plantilla de CHANGELOG:
 
 ```markdown
-## v2.4.0-lite-tg.2 — 2026-12-10
+## v2.4.7-lite-tg.2 — AAAA-MM-DD
 
 - <cambio 1>
 - <cambio 2>
 - Merge fixes: <bloques TG adaptados>.
-- Installs as `com.nuvio.tv.lite`, `versionCode` 10034.
+- Installs as `com.nuvio.tv.lite`, `versionCode` 10035.
 ```
 
 ---
@@ -347,8 +348,8 @@ if [ "$prerelease" = "true" ] || [[ "$core" == *-* ]]; then
 fi
 ```
 
-- `v2.4.0-lite-tg.1` → `core=2.4.0-lite-tg.1` → contiene `-` → **prerelease**.
-- `v2.4.0-lite` → `core=2.4.0` (se quita el sufijo `-lite`) → no → release normal.
+- `v2.4.7-lite-tg.1` → `core=2.4.7-lite-tg.1` → contiene `-` → **prerelease**.
+- `v2.4.7-lite` → `core=2.4.7` (se quita el sufijo `-lite`) → no → release normal.
 
 **Consecuencia actual y deliberada:** todas las releases `-tg.N` se publican como prerelease. El usuario pidió expresamente no cambiar este criterio.
 
@@ -358,6 +359,8 @@ Efecto en canales:
 - **STABLE** usa `/releases/latest`, que ignora prereleases. Si la última release es `-tg.N`, STABLE se queda en la última no-prerelease.
 
 Si en el futuro se quiere que STABLE vea las `-tg.N`, hay que cambiar el criterio **y** revisar `VersionUtils`/`ReleaseSelector` a la vez. No lo hagas en un PR de sync.
+
+**Promocionar una release concreta sin cambiar el criterio:** editar esa release en GitHub y desmarcar *prerelease*. Pasa a estar en `/releases/latest` sin rebuild, sin tag nuevo y sin tocar el workflow. Es la palanca para validar primero en el canal de pruebas y soltar a STABLE después.
 
 ### 8.4 Notas de release
 
@@ -389,7 +392,9 @@ awk '/^## /{n++; if (n>1) exit; next} n==1 && !/^### /' CHANGELOG.md > RELEASE_N
 - Si el `versionName` instalado es prerelease → **BETA**.
 - Si no → **STABLE**.
 
-Como `2.4.0-lite-tg.1` es prerelease, una instalación nueva arranca en BETA.
+Como `2.4.7-lite-tg.1` es prerelease, una instalación nueva arranca en BETA.
+
+Y si el build instalado es prerelease pero el canal elegido es STABLE, el updater no ofrece nada y muestra *"Waiting for a stable release"* (`UpdateViewModel.noUpdateFeedback`), en vez de decir que estás en la última versión.
 
 ### 9.3 Comparador
 
@@ -400,7 +405,7 @@ Como `2.4.0-lite-tg.1` es prerelease, una instalación nueva arranca en BETA.
 3. Si ambas versiones comparten base `-tg`, compara la iteración `-tg.N` numéricamente.
 4. Si no, compara SemVer normal.
 
-Sin el paso 3, `2.4.0-lite-tg.1` y `2.4.0-lite` se considerarían la misma base y la OTA podría reofrecer la misma release para siempre.
+Sin el paso 3, `2.4.7-lite-tg.1` y `2.4.7-lite` se considerarían la misma base y la OTA podría reofrecer la misma release para siempre.
 
 ### 9.4 Probar la OTA
 
