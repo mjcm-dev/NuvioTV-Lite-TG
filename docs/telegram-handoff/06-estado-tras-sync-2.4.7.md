@@ -5,7 +5,7 @@
 > **Identidad de build:** `com.nuvio.tv.lite` · `versionCode 10034` · `2.4.7-lite-tg.1`
 > **Upstream de referencia:** `hackerslash/NuvioTV-Lite` @ `v2.4.7-lite` (`6ba23cb9d`)
 
-Este documento existe por una razón concreta: **el código ya está en 2.4.7 pero los dispositivos siguen en 2.4.0**, y esa separación entre "lo que hay en `dev`" y "lo que hay instalado" es deliberada, no un olvido. El resto de documentos de este directorio (`01`–`05`) se escribieron contra el corte 2.4.0 y **están desfasados en los números que se listan en el apartado 6**. Cuando este documento y `01`–`05` discrepen, manda este para el estado, y el código para el comportamiento.
+Este documento existe por una razón concreta: **el código ya está en 2.4.7 pero los dispositivos siguen en 2.4.0**, y esa separación entre "lo que hay en `dev`" y "lo que hay instalado" es deliberada, no un olvido. Los demás documentos de este directorio (`01`–`05`) ya están alineados con el corte 2.4.7; cuando este documento y ellos discrepen sobre el **estado**, manda este, y para el **comportamiento** manda siempre el código.
 
 ---
 
@@ -17,7 +17,8 @@ Este documento existe por una razón concreta: **el código ya está en 2.4.7 pe
 | ¿En qué versión están los dispositivos? | **2.4.0-lite-tg.1**, `versionCode 10033` |
 | ¿Se ha revertido el merge? | **No.** Y no debe revertirse (apartado 5) |
 | ¿Alguien recibe la 2.4.7 por OTA? | **No.** Es prerelease y no hay usuarios en el canal BETA |
-| ¿Qué falta para decidir? | Probar 2.4.7 en el HY310 y medir RAM, arranque y disco (apartado 9) |
+| ¿Está publicada la release? | **Sí**: `v2.4.7-lite-tg.1`, prerelease, 2026-12-03, con el APK verificado con `aapt2` |
+| ¿Qué falta para decidir? | Probar 2.4.7 en el HY310 y medir RAM, arranque y disco (apartado 8) |
 | ¿Qué está roto? | Nada conocido. 2 fallos de test, uno preexistente y otro que falla igual en upstream |
 
 ---
@@ -25,7 +26,8 @@ Este documento existe por una razón concreta: **el código ya está en 2.4.7 pe
 ## 2. Qué hay en `dev` ahora mismo
 
 ```
-baffdda9e  Merge pull request #39 from mjcm-dev/sync/upstream-v2.4.7-lite
+1d9bb917e  Merge pull request #40 from mjcm-dev/docs/estado-sync-2.4.7   ← punta de dev
+baffdda9e  Merge pull request #39 from mjcm-dev/sync/upstream-v2.4.7-lite  ← sobre este se construyó la release
   ├─ 0a234a9ed  Merge pull request #38 from mjcm-dev/docs/telegram-handoff
   │    └─ 251a46316  docs(telegram): add continuity handoff for the TG fork
   └─ 508186476  merge: upstream v2.4.7-lite (2.4.5 -> 2.4.7, upstream 1.2.0-beta.4)
@@ -62,6 +64,14 @@ El sync **no** ha llegado a ningún dispositivo, y no por falta de build sino po
 | BETA | `getLatestUpdate(BETA)` → `getReleases` (`/releases`) + `ReleaseSelector.eligibleReleases` | La 2.4.7, pero **no hay ningún usuario en BETA** |
 
 O sea: la prerelease existe, se puede descargar a mano desde GitHub, y el updater no la ofrece a nadie.
+
+La release se publicó el **2026-12-03** por el workflow `Build Lite Edition` (run `47067300507`, disparado sobre `baffdda9e`, 21m31s, los nueve pasos en verde) con los cinco APKs. No me fié del tamaño: descargué el `armeabi-v7a` de la propia release y lo abrí con `aapt2`, que declara
+
+```
+package: name='com.nuvio.tv.lite' versionCode='10034' versionName='2.4.7-lite-tg.1'
+```
+
+Ese es el artefacto real que hay en la release, no el build local.
 
 Además, el indicador de "no hay actualización" es explícito para este caso (`UpdateViewModel.noUpdateFeedback`): si el build instalado es prerelease y el canal es STABLE, la app dice *"Waiting for a stable release"* en vez de *"You're on the latest version"*. Ese texto ya está en las builds `-tg.N`.
 
@@ -125,18 +135,19 @@ Y antes de mergear ese revert, comprobar que la identidad no colisiona: `version
 
 ## 6. Estado de la documentación de continuidad
 
-El PR #38 (docs de handoff) se mergeó **antes** del sync, así que entraron describiendo 2.4.0. Siguen siendo correctos en lo estructural —arquitectura TG, algoritmo de búsqueda, ritual de marcadores, runbook— y desfasados en los números.
+El PR #38 (docs de handoff) se mergeó **antes** del sync, así que entraron describiendo 2.4.0. La deuda numérica que listaba la versión anterior de este apartado **está pagada**: se corrigió en el PR de cifras (rama `docs/numeros-2.4.7`, 2026-12-03).
 
-### Deuda concreta a corregir (PR aparte, solo `docs/`)
+| Fichero | Qué se corrigió |
+|---|---|
+| `README.md` | cabecera y §4: `1d9bb917e`, `10034`, `2.4.7-lite-tg.1`, "upstream pendiente: ninguno" y fila de "instalado en los dispositivos" |
+| `01-delta-y-sync-upstream.md` | bloque de estado, ejemplo de tag, `versionCode`, runbook con `v2.4.8-lite` como siguiente salto, lección de `totalJobs` y del orden de ramas del loopback, y §8.1 con Usenet/audio-sync |
+| `02-feature-telegram.md` | `totalJobs` de `+2` a `+3` y la lista de jobs (addons, plugins, Usenet, servidores) |
+| `05-runbook-build-test-release.md` | tamaños reales de debug y release, `10034`/`2.4.7` en los ejemplos y el ritual de versión, prerelease y canal por defecto, y cómo promocionar una release concreta sin cambiar el criterio |
+| `06` (este) | verificación del build de CI y cierre de esta deuda |
 
-| Fichero | Qué dice | Qué debería decir |
-|---|---|---|
-| `README.md` (cabecera y §4) | `dev @ 7626c2e11`, `10033`, `2.4.0-lite-tg.1`, upstream pendiente 2.4.5/2.4.6/2.4.7 | `baffdda9e`, `10034`, `2.4.7-lite-tg.1`, sin upstream pendiente |
-| `01-delta-y-sync-upstream.md` | historial de merge con PR #37 y `v2.4.0-lite`; ejemplos de `git log v2.4.0..v2.4.5` | PR #39, `v2.4.7-lite`, rango `v2.4.0..v2.4.7` |
-| `02-feature-telegram.md` | `totalJobs = streamAddons.size + 2 + serverSources.size` | `+ 3` (plugins + **Usenet** + Telegram) |
-| `05-runbook-build-test-release.md` | APK ≈73 MB; ejemplos con `10033` / `2.4.0`; prerelease con `v2.4.0-lite-tg.1` | 92,4 MB debug / 73,5 MB release; `10034` / `2.4.7` |
+Lo que **no** se ha tocado, porque sigue vigente: la arquitectura TG, el algoritmo de búsqueda (`03`), la guía de port a otra app (`04`), el ritual de marcadores y el runbook en sí. Todo eso está verificado contra el árbol actual.
 
-Riesgo de la deuda: bajo. No afecta a la app. Riesgo de no pagarla: la próxima sesión cree que está en 2.4.0 y vuelve a sincronizar desde una base equivocada.
+Riesgo residual: bajo. La cabecera del README declara 2.4.7 como corte vigente, así que la próxima sesión no puede creer que está en 2.4.0.
 
 ---
 
@@ -147,6 +158,8 @@ Riesgo de la deuda: bajo. No afecta a la app. Riesgo de no pagarla: la próxima 
 | `compileLiteDebugKotlin` | OK | local, JDK 17 |
 | `assembleLiteDebug` | OK, `10034` / `2.4.7-lite-tg.1` | `output-metadata.json` |
 | `assembleLiteRelease` | OK (R8 + `lintVital` + firma), 18m05s | local |
+| Release de CI | OK, 21m31s, 5 APKs publicados | workflow `Build Lite Edition`, run `47067300507` |
+| APK realmente publicado | `com.nuvio.tv.lite`, `10034`, `2.4.7-lite-tg.1` | `aapt2 dump badging` sobre el asset descargado de la release |
 | 63 tests TG + updater | OK | `--tests 'com.nuvio.tv.core.telegram.*' --tests 'com.nuvio.tv.updater.*'` |
 | Suite completa | **3757 tests, 2 fallos, 4 skipped** | `testLiteDebugUnitTest` |
 | Marcadores TG | 222 `TG-START` / 222 `TG-END`, ninguno perdido | comparado fichero a fichero contra `7626c2e11` |
@@ -212,19 +225,19 @@ $ADB install -r -d app-lite-armeabi-v7a-debug.apk   # -d = permitir downgrade a 
 
 | # | Decisión | Estado | Quién |
 |---|---|---|---|
-| 1 | ¿Se promociona 2.4.7 a STABLE o se espera a 2.4.8? | Abierta: depende de las medidas del apartado 8 | Manuel |
-| 2 | ¿Se deja la release `v2.4.7-lite-tg.1` publicada o como draft? | Abierta. Con 0 usuarios BETA da igual, el draft es solo por higiene | Manuel |
+| 1 | ¿Se promociona 2.4.7 a STABLE o se espera a 2.4.8? | Abierta: depende de las medidas del apartado 8. Promocionar = desmarcar *prerelease* en la release, sin rebuild | Manuel |
+| 2 | ¿Se deja la release `v2.4.7-lite-tg.1` publicada o como draft? | Publicada como prerelease el 2026-12-03. Con 0 usuarios BETA da igual; el draft sería solo por higiene | Manuel |
 | 3 | ¿Se fuerza `FEATURE_TORRENT_ENABLED=false` en el flavor `lite`? | Abierta desde 2.4.0. El fork hereda `true` de upstream; Usenet además empaqueta sidecar. **No cambiar a ciegas**: es un PR de producto aparte | Manuel |
-| 4 | ¿Se actualizan `README`/`01`/`02`/`05` con los números de 2.4.7? | Pendiente, PR de solo `docs/` | siguiente sesión |
+| 4 | ¿Se actualizan `README`/`01`/`02`/`05` con los números de 2.4.7? | **Hecho**: PR de solo `docs/` (rama `docs/numeros-2.4.7`) | cerrada |
 
 ---
 
 ## 10. Cómo verificar este documento
 
 ```bash
-git log --oneline -3 origin/dev                       # baffdda9e en la punta
+git log --oneline -3 origin/dev                       # 1d9bb917e en la punta
 git log -1 --format='parents: %P' 508186476           # dos padres
-git tag --list 'v2.4.7*'                              # v2.4.7-lite-tg.1 tras el build de Actions
+git tag --list 'v2.4.7*'                              # v2.4.7-lite-tg.1 (verificado con aapt2)
 grep -n 'versionCode\|versionName\|versionNameSuffix' app/build.gradle.kts
 python3 -c "import json;d=json.load(open('app/build/outputs/apk/lite/debug/output-metadata.json'));print(d['elements'][1]['versionCode'], d['elements'][1]['versionName'])"
 grep -rho 'TG-START' app | wc -l                      # 222

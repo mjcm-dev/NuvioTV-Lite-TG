@@ -125,10 +125,10 @@ No queda sesión ni ficheros. Es la única operación que borra la sesión; “L
 
 ### 4.1 Dónde se dispara
 
-`StreamRepositoryImpl.getStreams(type, videoId, ...)` lanza un job más junto a addons, plugins y servidores:
+`StreamRepositoryImpl.getStreams(type, videoId, ...)` lanza un job más junto a addons, plugins, Usenet y servidores:
 
 ```
-totalJobs = streamAddons.size + 2 + serverSources.size   // addons + plugins + servers + telegram
+totalJobs = streamAddons.size + 3 + serverSources.size   // addons + plugins + usenet + servers + telegram
 ```
 
 El job TG:
