@@ -71,7 +71,9 @@ python3 tools/tg-diag/tg_search_diag.py selftest
 Por defecto replica los ajustes de fábrica (`seriesI18nEnabled`,
 `discardSeriesInMovies`, `allowChannelContextSeriesMatch` = `true`) y se corta
 donde se corta la app. `--scan-all` ignora el tope de 40 para ver lo que la app
-nunca llega a mirar.
+nunca llega a mirar, y `--force-fallback` ejecuta el barrido de
+carpetas/historial aunque la búsqueda global ya tenga resultados (la app no lo
+hace; sirve para comprobar si un canal concreto es alcanzable).
 
 Backends: `--backend auto|tdlib|telethon`. `tdlib` emite exactamente las mismas
 llamadas que la app; `telethon` (Python puro, instalable en cualquier equipo) usa
@@ -189,6 +191,33 @@ Conclusiones que solo da el dato real:
    no salva a un fichero sin nombre. Candidato claro de mejora local.
 4. **Los `.rar` se descartan bien** (`application/vnd.rar`), aunque son el mismo
    episodio del spin-off partido en dos volúmenes.
+
+### 5.4 El canal llamado "El juego del calamar" no aparece (y es correcto)
+
+Caso reportado: existe un canal titulado `El juego del calamar` con un post
+`1x1 Luz roja, luz verde` marcado como "reenviado de El juego del calamar", y la
+búsqueda no devuelve nada de ahí.
+
+Tres razones encadenadas:
+
+1. El **texto** del post no lleva el título, y el encabezado de reenvío es
+   metadata (`forward_from_chat`), que el servidor **no** indexa. Ninguna de las
+   18 queries puede casar con ese mensaje.
+2. El nombre del canal solo se usa en el **fallback de carpetas**
+   (`searchFolderContextChats`), y ese fallback corre **únicamente si la búsqueda
+   global devolvió cero resultados** (`if (results.isEmpty() && ...)`, ≈línea 159).
+   En esta búsqueda ya había 3 aceptados, así que el canal nunca se miró.
+3. Si el fallback corriera, sí lo encontraría: el título del canal puntúa 1.000
+   (≥ 0,72), `1x1` es token exacto (`containsExactSeasonEpisodeToken`) y el
+   override de carpeta acepta con `MATCH_THRESHOLD` (0,70) aunque el nombre del
+   fichero no lleve el título. Comprobable con `--force-fallback`, que ejecuta el
+   barrido aunque ya haya resultados (la app no lo hace).
+
+Consecuencia de diseño a decidir: hoy un canal con el nombre exacto de la serie
+es invisible mientras otra fuente devuelva algo. Alternativas: ejecutar el
+barrido siempre en series (caro: 24 chats × términos × 2 filtros + historial
+80×80) o solo sobre el chat con mejor score de título cuando el S/E es exacto
+(1 chat, barato).
 
 ## 6. Lo que el script no puede hacer
 

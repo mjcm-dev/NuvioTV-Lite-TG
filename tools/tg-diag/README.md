@@ -100,6 +100,7 @@ que son `true` en los tres casos):
 | `--no-discard-series-in-movies` | no descarta episodios en búsquedas de película |
 | `--no-channel-context` | desactiva el rescate por nombre de canal |
 | `--no-folder-fallback` | desactiva el barrido de carpetas/historial |
+| `--force-fallback` | fuerza ese barrido aunque la búsqueda global ya tenga resultados (diagnóstico; la app no lo hace) |
 | `--scan-all` | ignora el tope de 40 resultados de la app |
 | `--max-results 0` | ídem |
 | `--search-limit N` | mensajes por query y filtro (la app usa 100) |

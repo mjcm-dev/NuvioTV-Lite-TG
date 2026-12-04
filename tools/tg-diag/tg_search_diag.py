@@ -2181,13 +2181,18 @@ def run_search(backend: SearchBackend, args: argparse.Namespace) -> SearchReport
 
     # -- phase 2: folder fallback (series with S/E, only when nothing found) -
     folder_enabled = args.folder_fallback
+    forced = getattr(args, "force_fallback", False)
     if (
         folder_enabled
-        and not report.accepted
+        and (forced or not report.accepted)
         and settings.allow_channel_context
         and media_type == "series"
         and (args.season is not None or args.episode is not None)
     ):
+        if forced and report.accepted:
+            print("\n[!] folder fallback forced with results already accepted "
+                  "(diagnostic only; the app skips it in this case)\n",
+                  file=sys.stderr, flush=True)
         report.folder_stats = run_folder_fallback(
             backend=backend,
             report=report,
@@ -2757,6 +2762,9 @@ def build_parser() -> argparse.ArgumentParser:
     search.add_argument("--folder-fallback", dest="folder_fallback", action="store_true", default=True,
                         help="enable the folder/history fallback (default: on, like the app)")
     search.add_argument("--no-folder-fallback", dest="folder_fallback", action="store_false")
+    search.add_argument("--force-fallback", action="store_true",
+                        help="run the folder/history fallback even when the global search "
+                             "found results (diagnostic; the app only runs it when empty)")
     search.add_argument("--jsonl", help="write every row to this JSONL file")
     search.add_argument("--ui-lang", default="es", choices=["es", "en", "other"])
     search.add_argument("--region", default="spain", choices=["spain", "latam", "other"])
