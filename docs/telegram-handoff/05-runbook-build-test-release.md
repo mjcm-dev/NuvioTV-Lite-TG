@@ -456,7 +456,7 @@ Prueba mínima por dispositivo:
 | TG queda `Unavailable` | `.so` no carga. | Logcat `TelegramClient`; verifica ABI. |
 | Pide credenciales siempre | `api_id/hash` inválidos. | 32 hex; guarda de nuevo. |
 | QR no aparece | TDLib en flujo teléfono o sin red. | Usa teléfono/código; revisa red. |
-| Búsqueda 0 resultados | Semilla vacía, título distinto, S/E, año. | Mira `TELEGRAM_GATE` y `TelegramRepo`; doc 03 §13. |
+| Búsqueda 0 resultados | Semilla vacía, título distinto, S/E, año, o el caption del mensaje no contiene el título. | No adivines: `python3 tools/tg-diag/tg_search_diag.py search ...` (doc 07) dice en qué capa se pierde. Logs: `TELEGRAM_GATE` y `TelegramRepo`; doc 03 §13. |
 | Reproduce pero buffering infinito | Stall de 30 s o disco lleno. | `TgSession`; libera caché. |
 | `Invalid NAL length` | Lectura fuera del prefijo verificado. | Revisa que el DataSource no emita descargas. |
 | “Formato ilegible” | Codec/contenedor no soportado. | Prueba otra fuente. |

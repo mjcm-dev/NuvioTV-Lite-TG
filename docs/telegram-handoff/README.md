@@ -1,7 +1,7 @@
 # Handoff Telegram — NuvioTV-Lite-TG
 
 > **Fecha de este corte:** 2026-12-03
-> **Rama base:** `dev` @ `1d9bb917e`
+> **Rama base:** `dev` @ `d63434389`
 > **Identidad de build:** `com.nuvio.tv.lite` · `versionCode 10034` · `2.4.7-lite-tg.1`
 > **Upstream de referencia:** `hackerslash/NuvioTV-Lite` @ `v2.4.7-lite`
 > **Estado de despliegue:** el código está en 2.4.7; los dispositivos siguen en 2.4.0 (`10033`) hasta que se valide en el HY310. Motivos, riesgos y decisiones abiertas en [`06-estado-tras-sync-2.4.7.md`](06-estado-tras-sync-2.4.7.md).
@@ -26,6 +26,7 @@ No es una spec de producto: es documentación de **implementación real**, con n
 | 4 | [`04-portar-a-otra-app.md`](04-portar-a-otra-app.md) | Cómo extraer la búsqueda y el playback a otra app (ARVIO u otra), contratos, orden de port, qué NO copiar y licencia. |
 | 5 | [`05-runbook-build-test-release.md`](05-runbook-build-test-release.md) | Comandos de build, tests, instalación en dispositivos, logs, release/OTA y troubleshooting. |
 | 6 | [`06-estado-tras-sync-2.4.7.md`](06-estado-tras-sync-2.4.7.md) | **Estado vigente:** código en 2.4.7 y dispositivos en 2.4.0, por qué no se revirtió el merge, qué está verificado, qué falta medir y qué decisiones siguen abiertas. |
+| 7 | [`07-diagnostico-busqueda-tg.md`](07-diagnostico-busqueda-tg.md) | Herramienta `tools/tg-diag/` para reproducir la búsqueda fuera del APK, paridad verificada con el Kotlin y hallazgos (títulos derivados aceptados, presupuesto de queries con `imdbId`). |
 
 Si solo tienes 10 minutos, lee el apartado 2 de este README y el diagrama del apartado 4.
 
@@ -102,6 +103,7 @@ Stream.url = http://127.0.0.1:0/tg/<chatId>/<messageId>/<fileId>
 | `ui/screens/settings/telegram/` | Pantalla de conexión, estado y caché. |
 | `ui/screens/player/PlayerMediaSourceFactory.kt` | Ruteo de la URL de loopback a `TelegramDataSource`. |
 | `ui/screens/stream/StreamScreenViewModel.kt` | Resume por `chat+message` y caché de último enlace. |
+| `tools/tg-diag/tg_search_diag.py` | Diagnóstico externo: reproduce la búsqueda y explica veredictos (doc 07). No entra en el build. |
 
 ---
 
@@ -109,7 +111,7 @@ Stream.url = http://127.0.0.1:0/tg/<chatId>/<messageId>/<fileId>
 
 | Elemento | Valor |
 |---|---|
-| Rama | `dev` @ `1d9bb917e` (protegida; todo por PR) |
+| Rama | `dev` @ `d63434389` (protegida; todo por PR) |
 | Último merge upstream | `v2.4.7-lite` (PR #39), que arrastra 2.4.5 y 2.4.6 de una vez |
 | Última release | `v2.4.7-lite-tg.1` (`10034`, prerelease → sólo canal BETA) |
 | Instalado en los dispositivos | `2.4.0-lite-tg.1` (`10033`); la 2.4.7 espera validación en el HY310 |
