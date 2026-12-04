@@ -13,7 +13,7 @@ devuelve nada, o devuelve otra serie, desde el dispositivo no se puede saber si 
 problema está en:
 
 1. las queries que se lanzan,
-2. la búsqueda server-side de TDLib (substring en texto/caption, **no** en el nombre del fichero),
+2. la búsqueda server-side (texto/caption **y** nombre del fichero del documento),
 3. el parser de nombres,
 4. el scoring de título,
 5. la puerta de temporada/episodio, o

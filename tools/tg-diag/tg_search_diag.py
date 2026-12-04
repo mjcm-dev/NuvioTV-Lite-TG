@@ -2352,7 +2352,8 @@ def print_queries(report: SearchReport, args: argparse.Namespace) -> None:
     for index, query in enumerate(report.queries):
         print(f"  [{index:2d}] {query!r}")
     print()
-    print("reminder: the server matches message text/caption substrings, not file names.")
+    print("reminder: the server matches the caption and the document file name;")
+    print("          the local parser/score/S-E gates decide what survives.")
 
 
 def print_report(report: SearchReport, args: argparse.Namespace) -> None:
@@ -2440,8 +2441,8 @@ def print_report(report: SearchReport, args: argparse.Namespace) -> None:
     if not report.rows:
         hints.append(
             "No message matched any query server-side. The release is either not in "
-            "a chat this account can search, or its text/caption does not contain the "
-            "title. Nothing in the app's parser or scorer can fix that."
+            "a chat this account can search, or neither its caption nor its file "
+            "name contains the title. Nothing in the app's parser or scorer can fix that."
         )
 
     if report.counters.get(ACCEPTED, 0) and report.counters.get(REJECTED_TITLE, 0) > report.counters.get(ACCEPTED, 0):

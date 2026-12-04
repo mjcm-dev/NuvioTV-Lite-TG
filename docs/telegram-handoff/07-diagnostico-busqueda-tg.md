@@ -21,9 +21,12 @@ buscada, el log del dispositivo no permite localizar la capa que falla:
 - Solo se registran **muestras** de descartes (`TITLE_REJECT_SAMPLE[0..7]`,
   `SE_REJECT_SAMPLE[0..23]`).
 - El bucle se corta a los `MAX_RESULTS = 40`, así que lo que viene después no se ve.
-- La búsqueda global de TDLib es **substring sobre el texto/caption del mensaje**,
-  no sobre el nombre del fichero: un mensaje cuyo caption dice "🔥 Nuevo capítulo"
-  no aparece por mucho que el fichero se llame `El.Juego.Del.Calamar.S01E01.mkv`.
+- La búsqueda global es matching **server-side** sobre el texto/caption **y el
+  nombre del fichero del documento**. Comprobado con la cuenta real: un `.mkv`
+  llamado `El_juego_del_calamar_S01E01_Luz_roja...mkv` con caption vacío aparece
+  con la query `El juego del calamar S01E01`. Lo que la app no puede ver es un
+  mensaje en el que ni el texto ni el nombre contienen el título, o que las
+  puertas locales descartan después.
 
 El script separa las seis capas y dice en cuál se pierde el resultado:
 
@@ -155,6 +158,38 @@ Un canal que publica `El Juego Del Calamar` sin `S01E01` en el texto es invisibl
 salvo por el fallback de carpetas, que solo se ejecuta cuando no hay resultados,
 solo para series con S/E y solo sobre 24 chats.
 
+> Matiz tras ver datos reales: el episodio correcto se encontró por el **nombre
+> del fichero** con la primera query, así que el impacto de este hallazgo es menor
+> de lo que parecía. Sigue importando para mensajes sin S/E ni en el nombre ni en
+> el caption (temporadas completas, packs, posts con el título a secas).
+
+### 5.3 Primera ejecución con la cuenta real (2026-12, `dev` = 2.4.7)
+
+`search --title "El juego del calamar" --alt "Squid Game" --season 1 --episode 1
+--imdb tt10919420` → 18 queries, **6 mensajes vistos**, 7,8 s:
+
+| Fichero | Canal | Score | Veredicto |
+|---|---|---|---|
+| `El_juego_del_calamar_S01E01_Luz_roja,_luz_verde_@Compartir.mkv` (2,4 GB, caption vacío) | charlitas sanas risas a doquier | **1.000** | acepta (correcto) |
+| `El Juego Del Calamar El Desafio s01e01.mp4` | Chat FC | 0.816 | **acepta (spin-off)** |
+| `1x01 El Juego Del Calamar El Desafío @viciousfans.mkv` | ⛵️⩎៩Ɯ... | 0.707 | **acepta al borde** |
+
+Conclusiones que solo da el dato real:
+
+1. **El servidor sí indexa el nombre del fichero.** El primer resultado tiene
+   `caption: ""` y aun así sale con la query `El juego del calamar S01E01`.
+   El aviso antiguo ("TDLib solo mira el caption") era falso.
+2. **El caso correcto gana**: 1.000 en primera posición. Con el código de `dev`
+   la búsqueda acierta; los dos spin-offs son el ruido conocido del matcher.
+3. **Un vídeo propio en Saved Messages se pierde por nombre vacío**:
+   `caption = "El juego del calamar 1x01 Luz roja, luz verde"`, 471 MB, sin
+   `DocumentAttributeFilename`. `TelegramRepositoryImpl` hace
+   `if (fileName.isBlank()) return null` (línea ~1090) **antes** de
+   `buildMatchText`, que sí sabría caer al caption. Es decir: el caption perfecto
+   no salva a un fichero sin nombre. Candidato claro de mejora local.
+4. **Los `.rar` se descartan bien** (`application/vnd.rar`), aunque son el mismo
+   episodio del spin-off partido en dos volúmenes.
+
 ## 6. Lo que el script no puede hacer
 
 - **Renombrar un post de un canal ajeno.** Telegram solo permite editar mensajes a
@@ -173,6 +208,7 @@ solo para series con S/E y solo sobre 24 chats.
 |---|---|
 | Endurecer el matcher para sufijos (exigir más score cuando hay ≥2 tokens extra) | Pendiente de decidir; rompería sagas legítimas, necesita vectores de regresión. |
 | Override local de alias (normalizado → título canónico) y lista de rechazo de derivados | Pendiente de decidir; resuelve el caso de raíz sin tocar TDLib. |
+| Usar el caption como `fileName` cuando el documento no trae `DocumentAttributeFilename` | Pendiente de decidir; hoy ese mensaje se tira antes de puntuar (hallazgo 5.3). |
 | Reservar al menos una query para el título llano cuando hay `imdbId` | Pendiente de decidir; cambiaría el reparto de `MAX_QUERY_TERMS_WITH_EPISODE`. |
 | Script en `tools/` del repo | Hecho: `tools/tg-diag/`. |
 
