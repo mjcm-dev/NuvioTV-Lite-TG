@@ -508,6 +508,8 @@ def best_score(expected_titles: Sequence[str], candidate_clean_title: str) -> fl
 YEAR_INLINE_PATTERN = re.compile(r"\b(19|20)\d{2}\b")
 SEQUEL_MARKER_PATTERN = re.compile(r"\s+(?:part\s+)?(?:\d+|[ivxlcdm]{1,6})$", re.IGNORECASE)
 IMDB_ID_PATTERN = re.compile(r"tt\d{7,9}")
+# "1×1" uses U+00D7, which TelegramMediaParser's [xX] S/E patterns do not accept.
+SEASON_WITH_MULTIPLICATION_SIGN = re.compile(r"\d\s*[×✕⨯]\s*\d")
 
 
 def title_acronym(title: str) -> Optional[str]:
@@ -2357,8 +2359,9 @@ def print_queries(report: SearchReport, args: argparse.Namespace) -> None:
     for index, query in enumerate(report.queries):
         print(f"  [{index:2d}] {query!r}")
     print()
-    print("reminder: the server matches the caption and the document file name;")
-    print("          the local parser/score/S-E gates decide what survives.")
+    print("reminder: the server matches the caption, the document file name and the")
+    print("          chat title (when the query is the title); the local parser,")
+    print("          score and S/E gates decide what survives.")
 
 
 def print_report(report: SearchReport, args: argparse.Namespace) -> None:
@@ -2471,6 +2474,27 @@ def print_report(report: SearchReport, args: argparse.Namespace) -> None:
         hints.append(
             f"{report.counters.get(REJECTED_SEASON_EPISODE, 0)} files were rejected on the "
             "season/episode gate: check the requested S/E against the parsed values above."
+        )
+
+    blank_named = [
+        row for row in report.rows
+        if row.verdict.detail == "blank file name" and row.caption.strip()
+    ]
+    if blank_named:
+        hints.append(
+            f"{len(blank_named)} messages have no DocumentAttributeFilename but do have a "
+            f"caption (e.g. {blank_named[0].caption[:60]!r}). The app drops them before "
+            "parsing although buildMatchText already falls back to the caption: "
+            "rescue candidate, the caption carries the name."
+        )
+
+    odd_separator = [row for row in report.rows if SEASON_WITH_MULTIPLICATION_SIGN.search(f"{row.file_name} {row.caption}")]
+    if odd_separator:
+        hints.append(
+            f"{len(odd_separator)} messages write the season/episode with '×' (U+00D7, e.g. "
+            f"{odd_separator[0].caption or odd_separator[0].file_name!r}) instead of 'x'. "
+            "The parser only accepts [xX], so '1×1' yields no season/episode and the "
+            "message dies at the S/E gate even if the name is fine."
         )
 
     if report.folder_stats and not report.accepted:

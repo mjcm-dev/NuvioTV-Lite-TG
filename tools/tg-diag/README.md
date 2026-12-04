@@ -116,7 +116,8 @@ que son `true` en los tres casos):
 - **SUMMARY**: contadores por `MatchOutcome`, igual que la línea
   `Telegram search ... found=... accepted=...` del log del APK.
 - **DIAGNOSIS HINTS**: avisos automáticos (títulos derivados aceptados, rechazos
-  de título mayoritarios, puerta S/E, etc.).
+  de título mayoritarios, puerta S/E, vídeos sin nombre con caption usable, `1×1`
+  escrito con U+00D7, etc.).
 - **JSONL**: todo lo anterior por fila, con `score_detail` (overlap, Levenshtein,
   penalización, tokens extra) para análisis posterior.
 
@@ -172,10 +173,23 @@ falla si un merge de upstream cambia el scoring sin actualizar el port.
 2. **Con `imdbId`, la query del título llano desaparece.** `buildSearchQueries`
    concatena `episodeBoostQueries + interleaved + imdbId` y corta en 18. Las
    boosts son `3 títulos × 3 términos × 2 (con/sin imdb) = 18`, así que el título
-   sin token de episodio nunca se busca. Un canal que publica
-   `El Juego Del Calamar` sin `S01E01` en el texto es invisible salvo por el
-   fallback de carpetas. Se ve al instante con `queries --imdb ...` frente a
-   `queries` sin `--imdb`.
+   sin token de episodio nunca se busca. Se ve al instante con `queries --imdb ...`
+   frente a `queries` sin `--imdb`. Y esa query es justo la que alcanza un canal
+   **cuyo título es la serie**: el servidor devuelve sus documentos aunque ni el
+   texto ni el nombre del fichero lleven el título (hallazgo 4).
+3. **Vídeos sin `DocumentAttributeFilename` se tiran antes de puntuar.** Un post
+   con `file_name=""` y caption `1×1 Luz roja, luz verde` sale como
+   `REJECTED_SIZE / blank file name`: `extractFile` corta en
+   `if (fileName.isBlank()) return null` y nunca se llega a `buildMatchText`, que
+   sí sabría usar el caption. Además, `1×1` usa U+00D7 y los patrones del parser
+   solo aceptan `[xX]`, así que aun con nombre el S/E no se parsea. Con las dos
+   cosas arregladas, el rescate por nombre de canal (`channel-context`, que ya
+   existe en `addToResultsIfMatch`) acepta el post con 0.92.
+4. **El servidor casa el título del chat.** Con la query `El juego del calamar`
+   (idéntica al título de un canal), `messages.searchGlobal` devolvió los 9 posts
+   de ese canal aunque sus captions (`1×1 ...`) y sus nombres (vacíos) no
+   contuvieran el título. El fallback de carpetas **no** intervino: con
+   `--imdb` esa query no existe y el canal no aparece; sin `--imdb`, sí.
 
 ## Si `login` no imprime nada o no sale el QR
 

@@ -21,12 +21,14 @@ buscada, el log del dispositivo no permite localizar la capa que falla:
 - Solo se registran **muestras** de descartes (`TITLE_REJECT_SAMPLE[0..7]`,
   `SE_REJECT_SAMPLE[0..23]`).
 - El bucle se corta a los `MAX_RESULTS = 40`, así que lo que viene después no se ve.
-- La búsqueda global es matching **server-side** sobre el texto/caption **y el
-  nombre del fichero del documento**. Comprobado con la cuenta real: un `.mkv`
-  llamado `El_juego_del_calamar_S01E01_Luz_roja...mkv` con caption vacío aparece
-  con la query `El juego del calamar S01E01`. Lo que la app no puede ver es un
-  mensaje en el que ni el texto ni el nombre contienen el título, o que las
-  puertas locales descartan después.
+- La búsqueda global es matching **server-side** sobre el texto/caption, el
+  nombre del fichero del documento **y el título del chat**. Comprobado con la
+  cuenta real: un `.mkv` llamado `El_juego_del_calamar_S01E01_Luz_roja...mkv` con
+  caption vacío aparece con la query `El juego del calamar S01E01`; y un canal
+  titulado `El juego del calamar` devuelve sus 9 posts con la query del título
+  llano aunque ni el nombre (vacío) ni el caption (`1×1 ...`) lo contengan (5.4).
+  Lo que la app no puede ver es un mensaje al que no llega ninguna query, o que
+  las puertas locales descartan después.
 
 El script separa las seis capas y dice en cuál se pierde el resultado:
 
@@ -156,14 +158,17 @@ $ tg_search_diag.py queries --title "El juego del calamar" --type series --seaso
  [6] 'El juego del calamar'            # sin imdb sí entra el título llano
 ```
 
-Un canal que publica `El Juego Del Calamar` sin `S01E01` en el texto es invisible
-salvo por el fallback de carpetas, que solo se ejecuta cuando no hay resultados,
-solo para series con S/E y solo sobre 24 chats.
+Hoy ese hueco se tapa, mal y tarde, con el fallback de carpetas: solo se ejecuta
+cuando no hay resultados, solo para series con S/E y solo sobre 24 chats. Y no
+siempre sirve: un canal cuyo título coincide con la serie **sí** responde a la
+query del título llano (hallazgo 5.4), pero no a `título + S01E01`.
 
 > Matiz tras ver datos reales: el episodio correcto se encontró por el **nombre
-> del fichero** con la primera query, así que el impacto de este hallazgo es menor
-> de lo que parecía. Sigue importando para mensajes sin S/E ni en el nombre ni en
-> el caption (temporadas completas, packs, posts con el título a secas).
+> del fichero** con la primera query, así que para el caso "resultado principal"
+> el impacto parecía menor. La segunda ejecución lo agranda: el **título llano es
+> la única query que alcanza un canal llamado como la serie** (hallazgo 5.4),
+> porque el servidor casa el título del chat, no el texto del post. Sin esa
+> query, ese tipo de canal es inalcanzable mientras haya `imdbId`.
 
 ### 5.3 Primera ejecución con la cuenta real (2026-12, `dev` = 2.4.7)
 
@@ -192,32 +197,67 @@ Conclusiones que solo da el dato real:
 4. **Los `.rar` se descartan bien** (`application/vnd.rar`), aunque son el mismo
    episodio del spin-off partido en dos volúmenes.
 
-### 5.4 El canal llamado "El juego del calamar" no aparece (y es correcto)
+### 5.4 El canal "El juego del calamar": sí aparece, y ahí se ven tres fallos
 
-Caso reportado: existe un canal titulado `El juego del calamar` con un post
-`1x1 Luz roja, luz verde` marcado como "reenviado de El juego del calamar", y la
-búsqueda no devuelve nada de ahí.
+Caso reportado: un canal titulado `El juego del calamar` con el post
+`1×1 Luz roja, luz verde` (forward del propio fichero del usuario) no devolvía
+nada. La segunda ejecución real, **sin `--imdb`**, desmiente la primera
+explicación y deja el diagnóstico mucho más fino.
 
-Tres razones encadenadas:
+Datos (`/tmp/calamar-canal.jsonl`, 195 filas, 13 queries, 0 filas de fallback):
 
-1. El **texto** del post no lleva el título, y el encabezado de reenvío es
-   metadata (`forward_from_chat`), que el servidor **no** indexa. Ninguna de las
-   18 queries puede casar con ese mensaje.
-2. El nombre del canal solo se usa en el **fallback de carpetas**
-   (`searchFolderContextChats`), y ese fallback corre **únicamente si la búsqueda
-   global devolvió cero resultados** (`if (results.isEmpty() && ...)`, ≈línea 159).
-   En esta búsqueda ya había 3 aceptados, así que el canal nunca se miró.
-3. Si el fallback corriera, sí lo encontraría: el título del canal puntúa 1.000
-   (≥ 0,72), `1x1` es token exacto (`containsExactSeasonEpisodeToken`) y el
-   override de carpeta acepta con `MATCH_THRESHOLD` (0,70) aunque el nombre del
-   fichero no lleve el título. Comprobable con `--force-fallback`, que ejecuta el
-   barrido aunque ya haya resultados (la app no lo hace).
+| Hecho | Dato |
+|---|---|
+| El canal **sí** salió | 18 filas, 9 posts distintos (`chat_id -1001484254764`) |
+| Con qué query | `El juego del calamar` y `juego calamar` (título llano) |
+| Texto del post | `1×1 Luz roja, luz verde`; **no** contiene el título |
+| Nombre del fichero | vacío (sin `DocumentAttributeFilename`) |
+| Veredicto | **9/9 `REJECTED_SIZE` / `blank file name`** |
 
-Consecuencia de diseño a decidir: hoy un canal con el nombre exacto de la serie
-es invisible mientras otra fuente devuelva algo. Alternativas: ejecutar el
-barrido siempre en series (caro: 24 chats × términos × 2 filtros + historial
-80×80) o solo sobre el chat con mejor score de título cuando el S/E es exacto
-(1 chat, barato).
+Es decir: lo que casó en el servidor fue el **título del chat** (la query es el
+título exacto), no el texto ni el encabezado de reenvío. Y el fallback de
+carpetas **no hizo falta**: `grep -c folder-` = 0 porque esa fase ni se ejecutó
+(se lanzó sin `--force-fallback`). Corregido el diagnóstico anterior: el canal
+no es "invisible por diseño"; es alcanzable con la query correcta.
+
+Por qué en la app no se ve, en orden:
+
+1. **Con `imdbId` la query del título llano no existe** (hallazgo 5.2). Las 18
+   queries son `título + S/E (+ imdb)`, y con esas el servidor no devuelve este
+   canal: sus posts no llevan S/E ni título en el texto. En la primera ejecución
+   (con `--imdb`) hubo 0 filas de este canal; en la segunda (sin `--imdb`), 18.
+2. **El nombre vacío lo tira antes de puntuar.** Mismo bug que el vídeo de Saved
+   Messages (5.3.3): `if (fileName.isBlank()) return null` en `extractFile`.
+   El caption ya trae un nombre utilizable (`1×1 ...`), y `buildMatchText` sabe
+   caer a él, pero nunca se llega ahí.
+3. **`×` no es `x`.** Aun quitando la puerta anterior, `1×1` (U+00D7) no casa con
+   los patrones `[xX]` del parser: `parse("1×1 Luz roja, luz verde")` devuelve
+   `season=null, episode=null` y el mensaje muere en `missing-season`. Tampoco
+   `containsExactSeasonEpisodeToken` lo reconoce.
+
+Simulación con el payload real (`evaluate_message`, mismos umbrales):
+
+| Entrada | Veredicto |
+|---|---|
+| `file_name=""`, caption `1×1 ...` | `REJECTED_SIZE` blank file name (lo que pasa hoy) |
+| nombre = caption (`1×1 ...`) | `REJECTED_SEASON_EPISODE` missing-season |
+| nombre = caption, `×` → `x` | **`ACCEPTED` channel-context (0.92)** |
+| idem + fallback de carpeta (título 1.000) | `ACCEPTED` folder-override (0.70) |
+
+La aceptación por **channel-context ya existe** en `addToResultsIfMatch`
+(≈línea 622): si el título del fichero no llega a 0.70 pero el chat se llama como
+la serie y hay S/E parseados, acepta. No es exclusiva del fallback (eso también
+lo dije mal antes). Con el caption como nombre y `×` normalizado, el canal entra
+sin tocar el fallback.
+
+Fix mínimo para este caso, en tres piezas independientes:
+
+1. Que la query del título llano exista siempre (aunque haya `imdbId`).
+2. Usar el caption como nombre cuando no hay `DocumentAttributeFilename`.
+3. Normalizar `×` (U+00D7) a `x` antes de buscar S/E (no en el título).
+
+Las tres son locales y no cambian el reparto de resultados de los casos que hoy
+funcionan; la 2 y la 3 se pueden probar con vectores de regresión del parser.
 
 ## 6. Lo que el script no puede hacer
 
@@ -237,8 +277,9 @@ barrido siempre en series (caro: 24 chats × términos × 2 filtros + historial
 |---|---|
 | Endurecer el matcher para sufijos (exigir más score cuando hay ≥2 tokens extra) | Pendiente de decidir; rompería sagas legítimas, necesita vectores de regresión. |
 | Override local de alias (normalizado → título canónico) y lista de rechazo de derivados | Pendiente de decidir; resuelve el caso de raíz sin tocar TDLib. |
-| Usar el caption como `fileName` cuando el documento no trae `DocumentAttributeFilename` | Pendiente de decidir; hoy ese mensaje se tira antes de puntuar (hallazgo 5.3). |
-| Reservar al menos una query para el título llano cuando hay `imdbId` | Pendiente de decidir; cambiaría el reparto de `MAX_QUERY_TERMS_WITH_EPISODE`. |
+| Usar el caption como `fileName` cuando el documento no trae `DocumentAttributeFilename` | Pendiente de decidir; hoy ese mensaje se tira antes de puntuar (hallazgos 5.3.3 y 5.4). |
+| Reservar al menos una query para el título llano cuando hay `imdbId` | Pendiente de decidir; es la única query que alcanza un canal llamado como la serie (5.4); cambiaría el reparto de `MAX_QUERY_TERMS_WITH_EPISODE`. |
+| Normalizar `×` (U+00D7) a `x` antes de buscar S/E | Pendiente de decidir; sin ella `1×1` no parsea ni cuenta como token exacto (5.4). |
 | Script en `tools/` del repo | Hecho: `tools/tg-diag/`. |
 
 ## 8. Mantenimiento tras un merge de upstream
